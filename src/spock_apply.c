@@ -1726,6 +1726,30 @@ errmsg_with_sqlstate(ErrorData *edata)
  * command in the same transaction failed); discard_collateral_message() builds
  * the message in that case.
  */
+/*
+ * Name the target of a change message that failed to decode, so that its
+ * exception_log entry can be found by table.  The relation handle was released
+ * with the rolled back subtransaction, so only the names are filled in; callers
+ * must not pass any tuple along with the result.  msg_start is the position of
+ * the message's flags byte.
+ */
+static SpockRelation *
+decode_failed_relation(StringInfo s, int msg_start, SpockRelation *target)
+{
+	StringInfoData msg = *s;
+	uint32		relid;
+
+	msg.cursor = msg_start;
+	(void) pq_getmsgbyte(&msg); /* flags */
+	relid = pq_getmsgint(&msg, 4);
+
+	memset(target, 0, sizeof(SpockRelation));
+	if (!spock_relation_get_name(relid, &target->nspname, &target->relname))
+		return NULL;
+
+	return target;
+}
+
 static void
 log_insert_exception(bool failed, char *errmsg, SpockRelation *rel,
 					 SpockTupleData *oldtup, SpockTupleData *newtup,
@@ -1811,6 +1835,8 @@ is_transient_apply_sqlerrcode(int sqlerrcode)
 static void
 handle_insert(StringInfo s)
 {
+	int			msg_start;
+	SpockRelation failed_rel;
 	SpockTupleData newtup;
 	SpockRelation *rel;
 	ErrorData  *edata = NULL;
@@ -1830,6 +1856,8 @@ handle_insert(StringInfo s)
 	xact_action_counter++;
 
 	oldcontext = MemoryContextSwitchTo(ApplyOperationContext);
+
+	msg_start = s->cursor;
 
 	if (MyApplyWorker->use_try_block)
 	{
@@ -1908,7 +1936,8 @@ handle_insert(StringInfo s)
 			xact_had_exception = true;
 			exception_command_counter++;
 			exception_log_ptr[my_exception_log_index].local_tuple = NULL;
-			log_insert_exception(true, errmsg_with_sqlstate(read_edata), NULL,
+			log_insert_exception(true, errmsg_with_sqlstate(read_edata),
+								 decode_failed_relation(s, msg_start, &failed_rel),
 								 NULL, NULL, "INSERT");
 
 			MemoryContextReset(ApplyOperationContext);
@@ -2087,6 +2116,8 @@ handle_insert(StringInfo s)
 static void
 handle_update(StringInfo s)
 {
+	int			msg_start;
+	SpockRelation failed_rel;
 	SpockTupleData oldtup;
 	SpockTupleData newtup;
 	SpockRelation *rel;
@@ -2106,6 +2137,8 @@ handle_update(StringInfo s)
 	xact_action_counter++;
 
 	SPOCK_APPLY_UPDATE_STALL();
+
+	msg_start = s->cursor;
 
 	if (MyApplyWorker->use_try_block)
 	{
@@ -2152,7 +2185,8 @@ handle_update(StringInfo s)
 			xact_had_exception = true;
 			exception_command_counter++;
 			exception_log_ptr[my_exception_log_index].local_tuple = NULL;
-			log_insert_exception(true, errmsg_with_sqlstate(read_edata), NULL,
+			log_insert_exception(true, errmsg_with_sqlstate(read_edata),
+								 decode_failed_relation(s, msg_start, &failed_rel),
 								 NULL, NULL, "UPDATE");
 
 			MemoryContextReset(ApplyOperationContext);
@@ -2281,6 +2315,8 @@ handle_update(StringInfo s)
 static void
 handle_delete(StringInfo s)
 {
+	int			msg_start;
+	SpockRelation failed_rel;
 	SpockTupleData oldtup;
 	SpockRelation *rel;
 	ErrorData  *edata = NULL;
@@ -2297,6 +2333,8 @@ handle_delete(StringInfo s)
 	xact_action_counter++;
 
 	begin_replication_step();
+
+	msg_start = s->cursor;
 
 	if (MyApplyWorker->use_try_block)
 	{
@@ -2343,7 +2381,8 @@ handle_delete(StringInfo s)
 			xact_had_exception = true;
 			exception_command_counter++;
 			exception_log_ptr[my_exception_log_index].local_tuple = NULL;
-			log_insert_exception(true, errmsg_with_sqlstate(read_edata), NULL,
+			log_insert_exception(true, errmsg_with_sqlstate(read_edata),
+								 decode_failed_relation(s, msg_start, &failed_rel),
 								 NULL, NULL, "DELETE");
 
 			MemoryContextReset(ApplyOperationContext);

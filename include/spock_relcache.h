@@ -83,6 +83,9 @@ extern void spock_relation_invalidate_cb(Datum arg, Oid reloid);
 
 extern void spock_relation_cache_reset(void);
 
+extern bool spock_relation_get_name(uint32 remoteid,
+									char **nspname, char **relname);
+
 extern Oid	spock_lookup_delta_function(char *fname, Oid typeoid);
 
 struct SpockTupleData;

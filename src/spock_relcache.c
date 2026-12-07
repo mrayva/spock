@@ -508,6 +508,28 @@ spock_relation_cache_reset(void)
 		entry->reloid = InvalidOid;
 }
 
+/*
+ * Look up the schema and table name of a remote relation without opening it,
+ * for reporting an error on a relation that could not be used.
+ */
+bool
+spock_relation_get_name(uint32 remoteid, char **nspname, char **relname)
+{
+	SpockRelation *entry;
+
+	if (SpockRelationHash == NULL)
+		return false;
+
+	entry = hash_search(SpockRelationHash, (void *) &remoteid,
+						HASH_FIND, NULL);
+	if (entry == NULL)
+		return false;
+
+	*nspname = entry->nspname;
+	*relname = entry->relname;
+	return true;
+}
+
 
 static void
 spock_relcache_invalidate_callback(Datum arg, Oid reloid)

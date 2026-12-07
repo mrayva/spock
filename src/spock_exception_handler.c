@@ -115,7 +115,8 @@ add_entry_to_exception_log(Oid remote_origin, TimestampTz remote_commit_ts,
 	rv = makeRangeVar(EXTENSION_NAME, CATALOG_EXCEPTION_LOG, -1);
 	rel = table_openrv(rv, RowExclusiveLock);
 	tupDesc = RelationGetDescr(rel);
-	if (targetrel != NULL)
+	/* targetrel->rel is NULL when only the table's name is known */
+	if (targetrel != NULL && targetrel->rel != NULL)
 		targetTupDesc = RelationGetDescr(targetrel->rel);
 
 	/* Convert the three (possible) tuples into json strings */

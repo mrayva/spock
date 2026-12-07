@@ -113,6 +113,10 @@ BEGIN
 	END LOOP;
 END $$;
 
+-- The discarded row must be findable in the exception log by table.
+SELECT DISTINCT table_schema, table_name, operation
+FROM spock.exception_log WHERE table_name = 'wire_sanity';
+
 -- The mismatched row must be absent, and the rows that were already
 -- there must be untouched.
 SELECT count(*) AS mismatched_rows FROM wire_sanity WHERE id = 100;
@@ -121,9 +125,8 @@ SELECT id, octet_length(payload) AS payload_len,
 FROM wire_sanity ORDER BY id;
 
 -- ============================================================
--- Repair the divergence.  The tuple is valid for the local
--- definition now, so the worker gets past it and replication
--- catches up by itself.
+-- Repair the divergence.  The mismatched row was discarded and is
+-- not sent again, but replication carries on.
 -- ============================================================
 -- Bounded, so that a lock this is not expected to have to wait for
 -- fails the test quickly and audibly rather than hanging it.
